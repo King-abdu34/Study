@@ -25,13 +25,8 @@ jobs:
         working-directory: /tmp/sp/studypulse_flutter
         run: |
           flutter create . --project-name studypulse --platforms=android
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = .*/compileSdk = 36/' android/app/build.gradle.kts
-          fi
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdk .*/compileSdk 36/' android/app/build.gradle
-          fi
           flutter pub get
+          find "$HOME/.pub-cache/hosted/pub.dev" -path "*/file_picker-*/android/build.gradle*" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g; s/compileSdk = [0-9]*/compileSdk = 36/g' {} +
           flutter build apk --release
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
