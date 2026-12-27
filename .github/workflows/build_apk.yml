@@ -20,13 +20,15 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p /tmp/sp
-          unzip -o "studypulse_flutter_v3 (2).zip" -d /tmp/sp
+          unzip -o studypulse_flutter_v4.zip -d /tmp/sp
       - name: Build release APK
         working-directory: /tmp/sp/studypulse_flutter
         run: |
           flutter create . --org com.kingabdu --project-name studypulse --platforms=android
+          if ! grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml; then
+            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          fi
           flutter pub get
-          sed -i 's/ios: true/ios: false/' pubspec.yaml
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           find "$HOME/.pub-cache/hosted/pub.dev" -path "*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion [0-9]+/compileSdkVersion 36/g; s/compileSdk [0-9]+/compileSdk 36/g; s/compileSdk = [0-9]+/compileSdk = 36/g' {} +
