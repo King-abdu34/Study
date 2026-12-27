@@ -21,12 +21,12 @@ jobs:
         run: |
           mkdir -p /tmp/sp
           unzip -o "studypulse_flutter_v3 (2).zip" -d /tmp/sp
-
       - name: Build release APK
         working-directory: /tmp/sp/studypulse_flutter
         run: |
           flutter create . --org com.kingabdu --project-name studypulse --platforms=android
           flutter pub get
+          sed -i 's/ios: true/ios: false/' pubspec.yaml
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           find "$HOME/.pub-cache/hosted/pub.dev" -path "*/file_picker-*/android/build.gradle*" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g; s/compileSdk = [0-9]*/compileSdk = 36/g' {} +
