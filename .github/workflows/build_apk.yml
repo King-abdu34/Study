@@ -29,7 +29,7 @@ jobs:
           sed -i 's/ios: true/ios: false/' pubspec.yaml
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
-          find "$HOME/.pub-cache/hosted/pub.dev" -path "*/android/build.gradle*" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g; s/compileSdk = [0-9]*/compileSdk = 36/g' {} +
+          find "$HOME/.pub-cache/hosted/pub.dev" -path "*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion [0-9]+/compileSdkVersion 36/g; s/compileSdk [0-9]+/compileSdk 36/g; s/compileSdk = [0-9]+/compileSdk = 36/g' {} +
           flutter build apk --release
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
