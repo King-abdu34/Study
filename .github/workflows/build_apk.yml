@@ -20,12 +20,14 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p /tmp/sp
-          unzip -o studypulse_flutter.zip -d /tmp/sp
+          unzip -o studypulse_flutter_v3.zip -d /tmp/sp
       - name: Build release APK
         working-directory: /tmp/sp/studypulse_flutter
         run: |
-          flutter create . --project-name studypulse --platforms=android
+          flutter create . --org com.kingabdu --project-name studypulse --platforms=android
           flutter pub get
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
           find "$HOME/.pub-cache/hosted/pub.dev" -path "*/file_picker-*/android/build.gradle*" -exec sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 36/g; s/compileSdk [0-9]*/compileSdk 36/g; s/compileSdk = [0-9]*/compileSdk = 36/g' {} +
           flutter build apk --release
       - name: Upload APK artifact
