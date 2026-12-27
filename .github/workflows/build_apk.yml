@@ -20,7 +20,7 @@ jobs:
       - name: Unzip project
         run: |
           mkdir -p /tmp/sp
-          unzip -o studypulse_flutter_v4.zip -d /tmp/sp
+          unzip -o studypulse_flutter_v4_1.zip -d /tmp/sp
       - name: Build release APK
         working-directory: /tmp/sp/studypulse_flutter
         run: |
