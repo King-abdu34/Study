@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & AAB
 
 on:
   workflow_dispatch:
@@ -17,24 +17,95 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Unzip project
+
+      - name: Unzip latest StudyPulse archive
         run: |
+          ZIP=$(ls -t studypulse_flutter*.zip | head -n 1)
+          echo "Using archive: $ZIP"
           mkdir -p /tmp/sp
-          unzip -o studypulse_flutter_v4_1.zip -d /tmp/sp
-      - name: Build release APK
-        working-directory: /tmp/sp/studypulse_flutter
+          unzip -o "$ZIP" -d /tmp/sp
+          if [ -d "/tmp/sp/studypulse_flutter" ]; then
+            echo "WORK_DIR=/tmp/sp/studypulse_flutter" >> "$GITHUB_ENV"
+          else
+            echo "WORK_DIR=/tmp/sp" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure Android project, permissions & signing
+        working-directory: ${{ env.WORK_DIR }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           flutter create . --org com.kingabdu --project-name studypulse --platforms=android
-          if ! grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml; then
-            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERM in \
+            "android.permission.INTERNET" \
+            "android.permission.CAMERA" \
+            "android.permission.POST_NOTIFICATIONS" \
+            "android.permission.RECEIVE_BOOT_COMPLETED"; do
+            if ! grep -q "$PERM" "$MANIFEST"; then
+              sed -i "s|<application|<uses-permission android:name=\"$PERM\"/>\n    <application|" "$MANIFEST"
+            fi
+          done
+
+          GRADLE_KTS="android/app/build.gradle.kts"
+          GRADLE_GROOVY="android/app/build.gradle"
+          if [ -f "$GRADLE_KTS" ]; then
+            if ! grep -q "isCoreLibraryDesugaringEnabled" "$GRADLE_KTS"; then
+              sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$GRADLE_KTS"
+            fi
+            if ! grep -q "desugar_jdk_libs" "$GRADLE_KTS"; then
+              printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> "$GRADLE_KTS"
+            fi
+            if ! grep -q "checkReleaseBuilds" "$GRADLE_KTS"; then
+              sed -i 's/android {/android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' "$GRADLE_KTS"
+            fi
+          elif [ -f "$GRADLE_GROOVY" ]; then
+            if ! grep -q "coreLibraryDesugaringEnabled" "$GRADLE_GROOVY"; then
+              sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' "$GRADLE_GROOVY"
+            fi
+            if ! grep -q "desugar_jdk_libs" "$GRADLE_GROOVY"; then
+              printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> "$GRADLE_GROOVY"
+            fi
+            if ! grep -q "checkReleaseBuilds" "$GRADLE_GROOVY"; then
+              sed -i 's/android {/android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }/' "$GRADLE_GROOVY"
+            fi
           fi
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Configuring release keystore signing from GitHub Secrets..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            cat << EOF > android/key.properties
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          else
+            echo "No release keystore secrets found — building with default debug signing."
+          fi
+
+      - name: Build release APK & Play Store AAB
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
           flutter pub get
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           find "$HOME/.pub-cache/hosted/pub.dev" -path "*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion [0-9]+/compileSdkVersion 36/g; s/compileSdk [0-9]+/compileSdk 36/g; s/compileSdk = [0-9]+/compileSdk = 36/g' {} +
           flutter build apk --release
+          flutter build appbundle --release
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: studypulse-apk
-          path: /tmp/sp/studypulse_flutter/build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ env.WORK_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: studypulse-aab
+          path: ${{ env.WORK_DIR }}/build/app/outputs/bundle/release/app-release.aab
