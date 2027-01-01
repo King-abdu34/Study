@@ -18,9 +18,24 @@ jobs:
         with:
           channel: 'stable'
 
+      - name: Free disk space & pre-install Android NDK cleanly
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/28.2.13676358
+          SDKM="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          for attempt in 1 2 3; do
+            echo "Installing NDK 28.2.13676358 (attempt $attempt)..."
+            if yes | "$SDKM" "ndk;28.2.13676358"; then
+              echo "NDK installed cleanly!"
+              break
+            fi
+            rm -rf /usr/local/lib/android/sdk/ndk/28.2.13676358
+            sleep 5
+          done
+
       - name: Unzip latest StudyPulse archive
         run: |
-          ZIP=$(ls -t studypulse_flutter*.zip | head -n 1)
+          ZIP=$(ls -1 studypulse_flutter*.zip | sort -V | tail -n 1)
           echo "Using archive: $ZIP"
           mkdir -p /tmp/sp
           unzip -o "$ZIP" -d /tmp/sp
@@ -40,7 +55,6 @@ jobs:
         run: |
           flutter create . --org com.kingabdu --project-name studypulse --platforms=android
 
-          # Add required permissions
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           for PERM in \
             "android.permission.INTERNET" \
@@ -52,7 +66,6 @@ jobs:
             fi
           done
 
-          # Enable coreLibraryDesugaring & disable release lint crash
           GRADLE_KTS="android/app/build.gradle.kts"
           GRADLE_GROOVY="android/app/build.gradle"
           if [ -f "$GRADLE_KTS" ]; then
@@ -77,7 +90,6 @@ jobs:
             fi
           fi
 
-          # Optional release keystore signing from GitHub Secrets
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "Configuring release keystore signing from GitHub Secrets..."
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
@@ -96,13 +108,14 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           flutter pub get
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
           find "$HOME/.pub-cache/hosted/pub.dev" -path "*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion [0-9]+/compileSdkVersion 36/g; s/compileSdk [0-9]+/compileSdk 36/g; s/compileSdk = [0-9]+/compileSdk = 36/g' {} +
-          flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
-          flutter build appbundle --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+          flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+          flutter build appbundle --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
